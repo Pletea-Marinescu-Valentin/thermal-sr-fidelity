@@ -1,13 +1,13 @@
 """Download the trained checkpoints behind the paper and verify them.
 
-The twelve checkpoints are attached to the GitHub release of the tag the paper
-cites; four of them exceed GitHub's 100 MB per-file limit for git, so they are
+The twenty-two checkpoints are attached to the GitHub release of the tag the
+paper cites; most exceed GitHub's 100 MB per-file limit for git, so they are
 release assets rather than tracked files. Each asset is named
 ``<run>__<file>`` and is saved as ``runs/<run>/<file>``, which is where the
 evaluation scripts look for it. Every file is checked against
 configs/checkpoints.sha256 before it is kept.
 
-    python scripts/download_checkpoints.py            # all twelve
+    python scripts/download_checkpoints.py            # all twenty-two
     python scripts/download_checkpoints.py rrdb esrgan # runs whose name matches
 """
 

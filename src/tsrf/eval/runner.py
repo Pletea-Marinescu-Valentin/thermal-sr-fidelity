@@ -21,8 +21,17 @@ def load_scaler(path="configs/scaler.json"):
     return RadiometricScaler(raw_min=cfg["raw_min"], raw_max=cfg["raw_max"])
 
 
+def excluded_frames(path="configs/excluded_frames.json"):
+    """Frames removed by the validity screen (see the file for rule and reasons)."""
+    p = Path(path)
+    return set(json.loads(p.read_text())["frames"]) if p.exists() else set()
+
+
 def load_splits(path="configs/splits.json"):
-    return json.loads(Path(path).read_text())
+    """The video-level splits, minus the frames that fail the validity screen."""
+    splits = json.loads(Path(path).read_text())
+    bad = excluded_frames()
+    return {k: [n for n in v if n not in bad] for k, v in splits.items()}
 
 
 def bicubic_upsampler(scale=4):

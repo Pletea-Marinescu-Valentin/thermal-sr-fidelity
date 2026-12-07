@@ -3,7 +3,7 @@
 # initialised from the converged RRDB, exactly as on the ADAS track so the
 # RRDB-versus-ESRGAN comparison stays controlled.
 set -u
-PY=".venv/Scripts/python.exe"
+PY="${PY:-.venv/Scripts/python.exe}"   # Linux/macOS: PY=.venv/bin/python bash scripts/...
 LOG="runs/logs"
 STEPS=${STEPS:-50000}
 GAN_STEPS=${GAN_STEPS:-25000}

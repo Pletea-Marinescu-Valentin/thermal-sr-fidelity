@@ -1,11 +1,13 @@
-"""Figure 1: the protocol on one line, from measurement to decision.
+"""Figure 1: the protocol from measurement to acceptance decision.
 
-A reader meeting this work for the first time has to hold five things at once:
-that the reference is a radiometric measurement rather than a picture, that the
-low-resolution input is synthesised from it in the float domain, that the
-metrics are computed in kelvin, that they split into image-quality and fidelity
-groups which disagree, and that the comparison is paired per sampling unit. The
-figure carries that structure so the text does not have to repeat it.
+Top row, the measurement chain: a radiometric reference frame is degraded in
+the floating-point domain, reconstructed by the stage under test and by the
+reference processing (bicubic interpolation), and both are compared with the
+reference in kelvin. Bottom row, what the comparison feeds: the decisive
+fidelity metrics enter six acceptance criteria with tolerances fixed from the
+instrument, the image-quality and single-image texture statistics are reported
+but never decide, and constructed references with known outcomes calibrate the
+metrics. Drawn so that the text can walk through it stage by stage (R3.1).
 """
 
 import sys
@@ -21,84 +23,80 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
 OUT = Path("paper/fig_protocol.pdf")
 
 INK = "#1a1a1a"
+GREY = "#555555"
 MEASURE = "#d8e6f2"
 MODEL = "#e8e8e8"
 FIDELITY = "#f6dcd6"
-PERCEPT = "#e6e6e6"
+PERCEPT = "#efefef"
+DECIDE = "#e2efda"
 
 
-def box(ax, x, y, w, h, label, sub=None, face=MODEL, fontsize=7.4):
-    # clip_on=False: the boxstyle's padding is drawn *outside* (x, y, w, h), so
-    # a box flush against the axes edge would lose part of its own border.
+def box(ax, x, y, w, h, label, sub=None, face=MODEL, fs=7.0, dashed=False):
     ax.add_patch(FancyBboxPatch(
-        (x, y), w, h, boxstyle="round,pad=0.012,rounding_size=0.02",
-        linewidth=0.8, edgecolor=INK, facecolor=face, clip_on=False))
-    cy = y + h / 2 + (0.035 if sub else 0)
-    ax.text(x + w / 2, cy, label, ha="center", va="center",
-            fontsize=fontsize, color=INK)
+        (x, y), w, h, boxstyle="round,pad=0.010,rounding_size=0.018",
+        linewidth=0.8, edgecolor=INK, facecolor=face, clip_on=False,
+        linestyle=(0, (3, 2)) if dashed else "-"))
+    cy = y + h / 2 + (0.032 if sub else 0)
+    ax.text(x + w / 2, cy, label, ha="center", va="center", fontsize=fs, color=INK)
     if sub:
-        ax.text(x + w / 2, y + h / 2 - 0.05, sub, ha="center", va="center",
-                fontsize=6.2, color="#555555", style="italic")
+        ax.text(x + w / 2, y + h / 2 - 0.045, sub, ha="center", va="center",
+                fontsize=5.9, color=GREY, style="italic")
 
 
-def arrow(ax, x0, y0, x1, y1, label=None, rad=0.0):
+def arrow(ax, p0, p1, rad=0.0, dashed=False, color=INK):
     ax.add_patch(FancyArrowPatch(
-        (x0, y0), (x1, y1), arrowstyle="-|>", mutation_scale=8,
-        linewidth=0.8, color=INK,
+        p0, p1, arrowstyle="-|>", mutation_scale=7.5, linewidth=0.8, color=color,
+        linestyle=(0, (3, 2)) if dashed else "-",
         connectionstyle=f"arc3,rad={rad}"))
-    if label:
-        ax.text((x0 + x1) / 2, max(y0, y1) + 0.03, label, ha="center",
-                va="bottom", fontsize=6.2, color="#555555")
+
+
+def label(ax, x, y, s, color=GREY):
+    ax.text(x, y, s, ha="center", va="center", fontsize=5.9, color=color,
+            style="italic")
 
 
 def main():
-    fig, ax = plt.subplots(figsize=(7.1, 1.65))
-    # Margin beyond the drawing so the outermost borders are inside the canvas;
-    # bbox_inches="tight" then crops back to the ink actually drawn.
-    ax.set_xlim(-0.025, 1.025)
-    ax.set_ylim(0.04, 0.83)
+    fig, ax = plt.subplots(figsize=(7.1, 1.68))
+    ax.set_xlim(-0.02, 1.02)
+    ax.set_ylim(0.17, 1.08)
     ax.axis("off")
 
-    h, y = 0.20, 0.60
-    box(ax, 0.005, y, 0.175, h, "Radiometric frame",
-        "measurement in kelvin", face=MEASURE)
-    box(ax, 0.225, y, 0.155, h, "Degradation", r"$\times 4$, float domain")
-    box(ax, 0.425, y, 0.145, h, "Reconstruction", "5 methods")
-    box(ax, 0.615, y, 0.175, h, "Metrics in kelvin", "reference grid")
-    box(ax, 0.835, y, 0.160, h, "Paired tests", "per sampling unit")
-
+    # ---- top row: measurement chain
+    y, h = 0.70, 0.19
+    box(ax, 0.000, y, 0.150, h, r"Reference $T_{\mathrm{ref}}$", "radiometric, kelvin",
+        face=MEASURE)
+    box(ax, 0.190, y, 0.135, h, "Degradation", r"$\times s$, float domain")
+    box(ax, 0.365, y + 0.115, 0.150, 0.13, r"SR under test $\to T_{\mathrm{sr}}$", fs=6.6)
+    box(ax, 0.365, y - 0.055, 0.150, 0.13, r"Bicubic $\to T_{\mathrm{bic}}$", fs=6.6)
+    box(ax, 0.560, y, 0.170, h, "Metrics M0–M7", "in kelvin, vs $T_{\\mathrm{ref}}$",
+        face=FIDELITY)
+    box(ax, 0.775, y, 0.225, h, "Paired differences", "per sampling unit, bootstrap CI")
     mid = y + h / 2
-    for x0, x1 in ((0.180, 0.225), (0.380, 0.425), (0.570, 0.615), (0.790, 0.835)):
-        arrow(ax, x0, mid, x1, mid)
+    arrow(ax, (0.150, mid), (0.190, mid))
+    arrow(ax, (0.325, mid), (0.365, y + 0.18))
+    arrow(ax, (0.325, mid), (0.365, y + 0.01))
+    arrow(ax, (0.515, y + 0.18), (0.560, mid + 0.02))
+    arrow(ax, (0.515, y + 0.01), (0.560, mid - 0.02))
+    arrow(ax, (0.730, mid), (0.775, mid))
+    # the reference re-enters at the metric stage
+    arrow(ax, (0.075, y + h), (0.645, y + h), rad=-0.10, dashed=True)
+    label(ax, 0.36, 1.050, "reference measurement")
 
-    # The reference re-enters at the metric stage: every metric is a comparison
-    # against the measurement, which is the point of the whole protocol.
-    ax.add_patch(FancyArrowPatch(
-        (0.0925, y), (0.6975, y - 0.012), arrowstyle="-|>", mutation_scale=8,
-        linewidth=0.8, color=INK, linestyle=(0, (3, 2)),
-        connectionstyle="arc3,rad=0.22"))
-    ax.text(0.395, 0.445, "reference", ha="center", va="center",
-            fontsize=6.2, color="#555555", style="italic")
-
-    # The two metric groups hang off the metric stage and disagree with each
-    # other; that disagreement is the paper, so it is drawn rather than stated.
-    gy, gh = 0.135, 0.165
-    box(ax, 0.455, gy, 0.215, gh, "PSNR / SSIM / LPIPS", "image quality",
-        face=PERCEPT, fontsize=6.8)
-    box(ax, 0.740, gy, 0.215, gh, "M0–M7", "radiometric fidelity",
-        face=FIDELITY, fontsize=6.8)
-
-    for xt in (0.5625, 0.8475):
-        ax.add_patch(FancyArrowPatch(
-            (0.7025, y - 0.005), (xt, gy + gh + 0.005), arrowstyle="-|>",
-            mutation_scale=8, linewidth=0.8, color=INK,
-            connectionstyle="arc3,rad=0.0"))
-
-    ax.annotate("", xy=(0.735, gy + gh / 2), xytext=(0.675, gy + gh / 2),
-                arrowprops=dict(arrowstyle="<|-|>", linewidth=0.8,
-                                color="#8c3b28", mutation_scale=7))
-    ax.text(0.705, gy - 0.025, "disagree", ha="center", va="top",
-            fontsize=6.4, color="#8c3b28")
+    # ---- bottom row: what the comparison feeds
+    gy, gh = 0.19, 0.25
+    box(ax, 0.000, gy, 0.220, gh, "Known-outcome references",
+        "attenuated / fabricated texture,\nphantom hot targets", face=MEASURE, fs=6.6)
+    box(ax, 0.255, gy, 0.200, gh, "Reported, not decisive",
+        "PSNR, SSIM, LPIPS,\nM4, M5, M6", face=PERCEPT, fs=6.6, dashed=True)
+    box(ax, 0.490, gy, 0.250, gh, "Acceptance criteria C1–C6",
+        "tolerances from NETD,\nguarded acceptance", face=DECIDE, fs=6.6)
+    box(ax, 0.775, gy, 0.225, gh, "Verdict", "admissible only if\nall criteria pass",
+        face=DECIDE, fs=6.6)
+    arrow(ax, (0.190, gy + gh), (0.620, y - 0.005), rad=0.0, dashed=True)
+    label(ax, 0.300, 0.565, "calibrate")
+    arrow(ax, (0.887, y), (0.660, gy + gh), rad=0.0)
+    arrow(ax, (0.645, y), (0.355, gy + gh), rad=0.0, dashed=True)
+    arrow(ax, (0.740, gy + gh / 2), (0.775, gy + gh / 2))
 
     fig.tight_layout(pad=0.2)
     OUT.parent.mkdir(exist_ok=True)

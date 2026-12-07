@@ -8,8 +8,9 @@ Thermal super-resolution is normally evaluated with PSNR, SSIM and LPIPS, none o
 which measures whether a reconstruction preserves the physical quantity a thermal
 image encodes. This repository implements a deterministic protocol of eight fidelity
 metrics defined on radiometric data and expressed in kelvin, together with the
-training and evaluation pipeline used to compare five reconstruction methods on two
-independent radiometric datasets recorded by three cameras: 1144 automotive frames
+training and evaluation pipeline used to compare six reconstruction methods (bicubic
+interpolation, EDSR, RRDB, SwinIR, ESRGAN and a residual diffusion model) on two
+independent radiometric datasets recorded by three cameras: 1143 automotive frames
 from a FLIR Tau 2, and 738 airborne wildfire frames from a DJI M30T reconstructed by
 models trained on an Autel XT709.
 
@@ -53,18 +54,24 @@ including PSNR, SSIM and LPIPS, as used for the paper.
 
 Every table is generated from `results/*.json` by a script, never typed by hand.
 
-| Paper | Produced by | Read from |
+| Paper (revised version) | Produced by | Read from |
 |---|---|---|
-| Table I, both datasets | `eval_all.py --preset classic`, `pipeline_flame3.sh`, `eval_flame3.py`, then `make_paper_tables.py` | `results/{,f3_}{model}_classic.json` |
-| Table II, controlled pair | `make_effects_table.py` | per-frame records (see below) |
-| Table III, constructed references | `positive_control.py`, `make_paper_tables.py` | `results/positive_control.json` |
+| Table I, metrics, criteria, known outcomes | `phantoms.py`, `positive_control.py`, `make_metrics_table.py` | `results/phantoms.json`, `positive_control.json` |
+| Table II, both datasets + acceptance rows | `eval_all.py`, `eval_flame3.py`, `eval_run.py`, `decision_rule.py`, `make_paper_tables.py` | `results/{,f3_}{model}_classic.json`, `decision.json` |
+| Table III, factorial ablation | `pipeline_factorial.sh`, `eval_run.py`, `make_effects_table.py` | `results/{,f3_}rrdb_l1*_classic_per_frame.json` |
 | Fig. 1, protocol | `make_protocol_figure.py` | none |
-| Fig. 2, a flat region close up | `make_texture_figure.py` | an ADAS test frame and the checkpoints |
-| Fig. 3, texture on both datasets | `make_flame3_figure.py` | `results/f3_figure_ladders.json`, `{,f3_}m7_ceiling.json`, `{,f3_}positive_control.json` |
+| Fig. 2, texture, reference points, hot targets | `make_revision_figure.py` | `f3_figure_ladders.json`, `{,f3_}m7_bounds.json`, `{,f3_}positive_control.json`, `phantoms.json` |
+| Sec. III-C, linear baseline and repeatability ceiling | `m7_bounds.py`, `m7_baseline_share.py` | `results/{,f3_}m7_bounds.json`, `m7_baseline_share.json` |
+| Sec. IV-A, validity screen | `configs/excluded_frames.json`, `apply_validity_screen.py` | per-frame records |
+| Sec. V-E, within-camera control, x2, perceptual variants | `eval_run.py --split f3val`, `--scale 2`, `--extra`, `decision_rule.py` | `results/f3wc_*.json`, `x2_*.json`, `extra_*.json`, `decision.json` |
+| Sec. V-E, x2 peak clipping at the normalization ceiling | `range_ceiling.py` | `results/range_ceiling.json` |
 | Realistic degradation | `eval_all.py --preset realistic`, `eval_flame3.py --preset realistic` | `results/{,f3_}{model}_realistic.json` |
-| Sec. V-C, threshold and M2 sweeps | `make_robustness.py`, `m2_sensitivity.py` | `results/robustness.json`, `m2_sensitivity.json` |
-| Sec. V-D, texture objective | `train.py --texture-weight`, `eval_ablation.py` | `results/{,f3_}edsr_tex*_x4_classic.json` |
-| Sec. V-D, design choices, attainable correspondence, FLIR-IISR | `make_sensitivity.py`, `m7_ceiling.py`, `eval_iisr.py` | `results/sensitivity.json`, `m7_ceiling*.json`, `iisr_*.json` |
+| Sec. V-C, texture objective | `train.py --texture-weight`, `eval_ablation.py` | `results/{,f3_}edsr_tex*_x4_classic.json` |
+| Earlier version (OJIM-26-00232): threshold, M2 and design sweeps | `make_robustness.py`, `m2_sensitivity.py`, `make_sensitivity.py`, `m7_ceiling.py` | `results/robustness.json`, `m2_sensitivity.json`, `sensitivity.json`, `m7_ceiling*.json` |
+
+`scripts/pipeline_revision.sh` runs every GPU job added for the revision in
+order (phantoms, factorial evaluation, within-camera control, diffusion, x2,
+perceptual variants).
 
 All scripts are in `scripts/`. The aggregated results and the per-frame records
 behind them (`results/*_per_frame.json`) are committed, so every table, including
@@ -153,7 +160,7 @@ None of the three datasets is redistributed here.
   IEEE DataPort, <https://doi.org/10.21227/w0mz-aq48>.
 - **FLIR-IISR** (secondary, real cross-sensor degradation, 8-bit), from
   <https://github.com/JZD151/Real-IISR>. Used only for the stress test in
-  Section V-D; no claims in kelvin are made from it.
+  Section V-E; no claims in kelvin are made from it.
 
 ## Statistics (`src/tsrf/stats/`)
 
@@ -197,22 +204,177 @@ python -m venv .venv
 
 `pip install -e .[full]` installs the same packages without pinning them.
 
+**Seeds and determinism.** Every training script seeds Python, NumPy and
+PyTorch with 1337 (`--seed`), including patch sampling and augmentation. The
+diffusion model samples with deterministic DDIM steps from an initial noise
+drawn per frame from a generator seeded with 1337 plus the frame's position in
+the evaluation order, so a rerun over the same split reproduces it. Training is
+not bit-exact: cuDNN may select convolution algorithms nondeterministically and
+bf16 autocast is used, so a retrained model differs slightly from the released
+checkpoint; evaluating the released checkpoints is the way to reproduce the
+reported values.
+
 ## Reproducing the results
 
-Once the FLIR ADAS archive is available locally:
+There are three levels, and each needs strictly more than the previous one. A
+reviewer who wants to check the numbers needs only level A; level B checks the
+models' outputs against the datasets; level C retrains everything.
+
+| Level | Needs | Time | What it reproduces |
+|---|---|---|---|
+| A | this repository, Python | minutes | every table, verdict and number in the paper, from the committed per-frame results |
+| B | + the three datasets, the released checkpoints, a CUDA GPU | hours | the per-frame results themselves, by re-evaluating the trained models |
+| C | + several days of GPU time | days | the trained models, from scratch |
+
+Commands are given for Windows (`.venv/Scripts/python.exe`, as used for the
+paper); on Linux or macOS use `.venv/bin/python`, and run the shell pipelines
+as `PY=.venv/bin/python bash scripts/<pipeline>.sh`.
+
+### 0. Environment
+
+Set up the environment as in *Environment* above, then:
 
 ```bash
-python scripts/extract_adas_thermal.py <archive.zip>   # thermal split only, ~5 GB
-python scripts/validate_radiometric_scale.py           # checks the 0.04 K/count gain
-python scripts/build_splits.py                         # video-disjoint splits + scaler
-python scripts/pack_dataset.py                         # memory-mapped LR/HR arrays
-bash   scripts/pipeline.sh                             # train, evaluate, figures, report
+git checkout ojim-submission                 # the exact code the paper used
+.venv/Scripts/python.exe -m pytest -q        # 156 tests
 ```
 
-`pipeline.sh` is resume-safe: re-running it continues from the last checkpoint.
-It covers training, the two radiometric evaluations, the qualitative figures
-and the report; the cross-sensor track, the protocol validation above and the
-paper artefacts are run separately. Individual stages:
+Level A runs on CPU; a CPU-only PyTorch wheel is enough for it.
+
+### A. Tables, verdicts and numbers from the committed results (no data, no GPU)
+
+`results/` holds the aggregate and the per-frame record of every metric, for
+every method and frame, together with the outputs of the protocol-validation
+scripts. From them:
+
+```bash
+python scripts/decision_rule.py        # acceptance criteria C1-C6 -> results/decision.json
+python scripts/range_ceiling.py        # C3 split by the 100 C normalization ceiling (x2, x4)
+python scripts/m7_baseline_share.py    # frames above the linear baseline -> results/m7_baseline_share.json
+python scripts/make_metrics_table.py   # Table I   -> paper/table_metrics.tex
+python scripts/make_paper_tables.py    # Table II  -> paper/table_results.tex (+ the other tables)
+python scripts/make_effects_table.py   # Table III -> paper/table_effects.tex, prints every paired effect
+python scripts/make_protocol_figure.py # Fig. 1    -> paper/fig_protocol.pdf
+python scripts/make_revision_figure.py # Fig. 2    -> paper/fig_texture.pdf
+```
+
+Only `results/` is read: no dataset, checkpoint or GPU is involved. The
+`paper/` folder is created if absent (the manuscript itself is not in the
+repository), and the bootstrap uses a fixed seed (1337), so every interval
+reproduces exactly. The numbers printed in the paper's text are printed by the
+same scripts.
+
+### B. Re-evaluating the released models (datasets + checkpoints + GPU)
+
+**B1. Datasets.** None is redistributed here, because their licences do not
+allow it. Download each from its provider, place it as shown, and check it:
+
+| Dataset | Source | File(s) | Place at | MD5 |
+|---|---|---|---|---|
+| FLIR ADAS v2 | Teledyne FLIR, after accepting its image licence agreement: <https://oem.flir.com/solutions/automotive/adas-dataset-form/> | `FLIR_ADAS_v2.zip` (11.9 GB) | `data/raw/FLIR_ADAS_v2.zip` | `3150533d3a712c598aa110d5513a1671` |
+| FLAME 3 | IEEE DataPort, <https://doi.org/10.21227/w0mz-aq48> | `CVSubset.zip` (6.7 GB), `NADIRPlots.zip` (35.0 GB) | repository root | `9462a0fa6318353cdc169fb6c850d3ce`, `77167742b19f408e5faa880315a30748` |
+| FLIR-IISR (optional, Sec. V-E stress test) | <https://github.com/JZD151/Real-IISR> | `FLIR-IISR.zip` (1.05 GB) | `data/raw/FLIR-IISR.zip`, extracted to `data/iisr/FLIR-IISR/` | `34d88306698ac801f9be1206dbf203d3` |
+
+```bash
+md5sum data/raw/FLIR_ADAS_v2.zip CVSubset.zip NADIRPlots.zip   # compare with the table
+```
+
+Disk: the archives take 55 GB; the extracted frames and the two packed caches
+(x4 and x2, 11 GB each) about 40 GB more. The archives can be deleted once
+extracted.
+
+**B2. Preparation.**
+
+```bash
+# FLIR ADAS v2: thermal frames only, then the radiometric check of the 0.04 K/count gain
+python scripts/extract_adas_thermal.py                 # data/raw/FLIR_ADAS_v2.zip -> data/adas
+python scripts/validate_radiometric_scale.py           # person boxes vs ambient, both candidate gains
+python scripts/pack_dataset.py                         # x4 LR/HR cache in data/cache (splits are committed)
+TSRF_SCALE=2 TSRF_CACHE=data/cache_x2 python scripts/pack_dataset.py   # x2 cache
+
+# FLAME 3: extracts both archives from the repository root into data/flame3
+python scripts/extract_flame3.py
+python scripts/validate_flame3_scale.py                # recovers the XT709 offset, 275.00
+python scripts/check_flame3_independence.py            # why the frame is the sampling unit
+python scripts/pack_flame3.py
+```
+
+The splits (`configs/splits.json`), the scaler (`configs/scaler.json`) and the
+validity screen (`configs/excluded_frames.json`, one frame) are committed, so
+evaluation runs on exactly the frames of the paper.
+
+**B3. Checkpoints.** The trained models are assets of the GitHub release of
+the `ojim-submission` tag; the script downloads them into `runs/` and checks
+each against `configs/checkpoints.sha256`:
+
+```bash
+python scripts/download_checkpoints.py                 # all of them
+python scripts/download_checkpoints.py rrdb esrgan     # or only runs whose name matches
+```
+
+**B4. Evaluation.** Each command rewrites the corresponding files in `results/`;
+level A then rebuilds the tables from them. Without `--force`, `eval_all.py` and
+`eval_flame3.py` reuse the committed per-frame records and only re-aggregate.
+
+```bash
+python scripts/eval_all.py --preset classic --force    # FLIR ADAS v2: bicubic, EDSR, RRDB, SwinIR, ESRGAN
+python scripts/eval_all.py --preset realistic --force
+python scripts/eval_flame3.py --preset classic --force # FLAME 3, same methods
+python scripts/eval_flame3.py --preset realistic --force
+for m in rrdb_l1cont rrdb_l1perc rrdb_l1gan diffusion; do   # factorial arms and diffusion
+  python scripts/eval_run.py --dataset adas   --method $m
+  python scripts/eval_run.py --dataset flame3 --method $m
+done
+python scripts/eval_run.py --dataset flame3 --split f3val --method esrgan   # within-camera control (any method)
+python scripts/eval_run.py --dataset adas --scale 2 --method esrgan         # x2 (bicubic, rrdb, esrgan)
+python scripts/eval_run.py --dataset adas --method esrgan --extra           # LPIPS-VGG, DISTS, contrast stretch
+python scripts/eval_ablation.py --run runs/edsr_tex_x4_classic              # texture-objective arms
+python scripts/eval_iisr.py --model esrgan                                  # FLIR-IISR stress test
+```
+
+**B5. Protocol validation** (constructed references with known outcomes and
+the M7 reference points):
+
+```bash
+python scripts/phantoms.py --frames 100                # exact metric checks + synthetic hot targets
+python scripts/positive_control.py                     # attenuated / phase-randomized texture
+python scripts/positive_control.py --dataset flame3
+python scripts/m7_bounds.py --dataset adas             # linear baseline, repeatability ceiling, shifts
+python scripts/m7_bounds.py --dataset flame3
+```
+
+### C. Retraining from scratch
+
+Each pipeline is resume-safe: rerunning it continues from the last checkpoint,
+and finished runs are skipped. Times are for the single 8 GB RTX 5050 laptop
+GPU used for the paper.
+
+```bash
+bash scripts/pipeline.sh              # FLIR ADAS v2: EDSR, RRDB, SwinIR (100k steps each), ESRGAN (50k)
+bash scripts/pipeline_flame3.sh       # FLAME 3: the same methods at half the budget
+bash scripts/pipeline_factorial.sh    # factorial arms from the RRDB checkpoints
+bash scripts/pipeline_revision.sh     # phantoms, evaluations, diffusion, x2, perceptual variants
+```
+
+For scale: RRDB on FLIR ADAS v2 (100k steps) took about 7 h, ESRGAN (50k
+steps) about 4 h, and ESRGAN on FLAME 3 (25k steps) about 1.6 h. Individual
+commands, for example a single model:
+
+```bash
+python scripts/train.py edsr_lite --steps 100000 --resume
+python scripts/train_gan.py --pretrained runs/rrdb_x4_classic/best.pt --steps 50000 --batch 8 --patch 32 --resume
+python scripts/train_diffusion.py --dataset adas --steps 100000
+```
+
+Every training script seeds Python, NumPy and PyTorch (`--seed`, default 1337).
+A retrained model is close to, but not bit-identical with, the released one
+(see *Seeds and determinism* above); the released checkpoints are what
+reproduces the reported values exactly.
+
+### Other analyses
+
+The checks behind the robustness and sensitivity statements, and the earlier
+figures, each have their own script:
 
 ```bash
 python scripts/verify_datasets.py               # archives present and readable
@@ -237,28 +399,6 @@ python scripts/make_flame3_figure.py            # the replication figure
 python scripts/make_protocol_figure.py          # Fig. 1, the protocol end to end
 ```
 
-For the second dataset:
-
-```bash
-python scripts/extract_flame3.py CVSubset.zip NADIRPlots.zip
-python scripts/validate_flame3_scale.py         # recovers the XT709 offset, 275.0
-python scripts/check_flame3_independence.py     # is the CV subset a video? no
-python scripts/pack_flame3.py
-bash   scripts/pipeline_flame3.sh               # train and evaluate the five arms
-python scripts/eval_flame3.py --preset classic  # re-aggregates from cached records
-python scripts/positive_control.py --dataset flame3
-```
-
-`eval_flame3.py` reuses cached per-frame records and rederives the clusters from
-the frame paths, so a correction to the sampling-unit rule re-scores every model
-without re-running any of them.
-
-The paper-facing scripts write into `paper/`, which is not part of this repository
-(see below), so they are useful only alongside a local copy of the manuscript.
-
-Splits are fixed and committed (`configs/splits.json`, `configs/scaler.json`), so
-evaluation runs on exactly the frames reported in the paper.
-
 ## What is and is not in this repository
 
 Included: the metric suite, models, training and evaluation code, experiment
@@ -267,10 +407,11 @@ table, and the protocol-validation outputs (`positive_control.json`,
 `robustness.json`, `sensitivity.json`, `m2_sensitivity.json`, `m7_ceiling.json`,
 and their `f3_` counterparts where the check runs on both datasets).
 
-The twelve trained checkpoints behind the paper's numbers (`best.pt` for the
-regressors, `last.pt` for ESRGAN and for the ablation arms, 763 MB in total) are
-attached to the GitHub release of the `ojim-submission` tag, since four of them
-exceed GitHub's per-file limit for git:
+The trained checkpoints behind the paper's numbers (`best.pt` for the
+regressors, `last.pt` for ESRGAN, the factorial arms, the texture-objective arms
+and the diffusion model) are attached to the GitHub release of the
+`ojim-submission` tag, since several exceed GitHub's per-file limit for git.
+`configs/checkpoints.sha256` lists every one of them:
 
 ```bash
 python scripts/download_checkpoints.py   # into runs/, each verified against
@@ -317,7 +458,7 @@ statistics by spending pixel accuracy.
 python -m pytest tests/ -q
 ```
 
-123 tests. The metric suite is exercised on synthetic scenes with known answers,
+156 tests. The metric suite is exercised on synthetic scenes with known answers,
 the fractal metrics against synthetic fractional Brownian surfaces of known Hurst
 exponent and against the two limits bracketing them, white detector noise (H = 0)
 and a smooth bandlimited field (H = 1). The rest cover the degradation pipeline,
@@ -333,3 +474,10 @@ Several tests exist because the bug they pin was real and silent:
   unqualified cluster label merged into shared units;
 - a texture loss that scores two independent draws from the same distribution as
   a near-perfect match, which is the property the paper's argument rests on.
+
+## License
+
+The code is released under the MIT License (`LICENSE`). The datasets are not
+covered by it: each remains under its provider's terms (see *Data*). If you use
+the protocol or the code, please cite the paper; `CITATION.cff` gives the
+software citation.

@@ -1,17 +1,20 @@
-"""Effect sizes for the controlled comparison, on both datasets.
+"""Factorial ablation of the adversarial objective, on both datasets (R2.6).
 
-The adversarial arm is the regressor of the same architecture, fine-tuned, so
-the difference between them isolates the training objective. This is the
-paper's central experiment, and reporting it by p-value alone is a mistake:
-above 25 pairs the signed-rank test switches to a normal approximation, and at
-716 pairs it returns nominal values near 1e-112, which is a 22-sigma
-extrapolation rather than a measurement.
+Every arm is fine-tuned from the same RRDB checkpoint with the same optimizer,
+steps and data, and every arm is evaluated at the end of its budget, so the
+L1-continued arm absorbs both the extra training and the selection rule. Each
+other arm is reported as its paired difference against L1-continued; the first
+row of each block reports L1-continued against the selected RRDB, which is the
+size of the confound the factorial removes.
 
-What belongs in the paper instead, and what this writes, is the difference
-itself, a bootstrap interval for it over the same units the test pairs on, and
-the share of units on which it keeps its sign.
+Cells hold the median paired difference over sampling units (videos on ADAS,
+frames on FLAME 3); a dagger marks a 95% cluster-bootstrap interval that
+includes zero. The last column is criterion C6 of the acceptance rule (added
+uncorrelated texture against bicubic, results/decision.json), so the table also
+shows which arms the rule admits.
 
 Writes paper/table_effects.tex and prints the quantities the prose quotes.
+Run: .venv/Scripts/python.exe scripts/make_effects_table.py
 """
 
 import json
@@ -20,102 +23,91 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from tsrf.data.flame3 import bootstrap_cluster  # noqa: E402
-from tsrf.stats import holm_bonferroni, paired_effect, paired_test  # noqa: E402
+from tsrf.stats import paired_effect  # noqa: E402
 
 RESULTS = Path("results")
 OUT = Path("paper/table_effects.tex")
 
-ROWS = [
-    ("std_lpips",            r"LPIPS",                        "{:+.4f}"),
-    ("m0_rmse_k",            r"M0 RMSE (K)",                  "{:+.3f}"),
-    ("m1_d10_mask_iou",      r"M1 IoU@10K",                   "{:+.3f}"),
-    ("m4_texture_ratio",     r"M4 texture ratio",             "{:+.3f}"),
-    ("m6_flat_delta_hurst",  r"M6 $\Delta\hat{H}$",           "{:+.3f}"),
-    ("m7_flat_hf_amp_ratio", r"M7 amplitude $a$",             "{:+.3f}"),
-    ("m7_flat_hf_corr",      r"M7 correspondence $r$",        "{:+.3f}"),
+COLS = [
+    ("std_lpips",            "LPIPS",       "{:+.4f}"),
+    ("m0_rmse_k",            "M0 (K)",      "{:+.3f}"),
+    ("m7_flat_hf_amp_ratio", "$a$",         "{:+.3f}"),
+    ("m7_flat_hf_corr",      "$r$",         "{:+.3f}"),
 ]
-
-#: Smallest p-value the paper prints. Below this the signed-rank approximation
-#: is reporting the shape of a Gaussian tail, not evidence, so a bound is the
-#: honest form and the effect size carries the claim.
-P_FLOOR = 1e-4
-
-
-def load(dataset, model, preset):
-    path = RESULTS / f"{dataset}{model}_{preset}_per_frame.json"
-    return json.loads(path.read_text())
+#: (label, arm, reference arm)
+ROWS = [
+    (r"$L_1$ cont.\ vs RRDB", "rrdb_l1cont", "rrdb"),
+    (r"$+$VGG",                "rrdb_l1perc", "rrdb_l1cont"),
+    (r"$+$GAN",                "rrdb_l1gan",  "rrdb_l1cont"),
+    (r"ESRGAN",                "esrgan",      "rrdb_l1cont"),
+]
+TRACKS = [("", "adas", "FLIR ADAS v2"), ("f3_", "flame3", "FLAME~3")]
 
 
-def clusters_of(dataset, pf):
-    if dataset == "f3_":
+def load(prefix, model):
+    p = RESULTS / f"{prefix}{model}_classic_per_frame.json"
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+def clusters_of(prefix, pf):
+    if prefix == "f3_":
         return [bootstrap_cluster(n) for n in pf["names"]]
     return pf.get("clusters") or pf.get("videos")
 
 
-def analyse(dataset, preset="classic"):
-    a, b = load(dataset, "esrgan", preset), load(dataset, "rrdb", preset)
-    clusters = clusters_of(dataset, a)
-    keys = [k for k, _, _ in ROWS]
-    tests = {k: paired_test([r.get(k) for r in a["records"]],
-                            [r.get(k) for r in b["records"]],
-                            clusters=clusters) for k in keys}
-    _, adj = holm_bonferroni([tests[k]["p_value"] for k in keys])
-    effects = {k: paired_effect([r.get(k) for r in a["records"]],
-                                [r.get(k) for r in b["records"]],
-                                clusters=clusters) for k in keys}
-    return effects, dict(zip(keys, adj)), tests
+def effect(prefix, arm, ref, key):
+    a, b = load(prefix, arm), load(prefix, ref)
+    if a is None or b is None:
+        return None
+    if a["names"] != b["names"]:
+        raise SystemExit(f"{prefix}{arm} vs {ref}: frame lists differ")
+    return paired_effect([r.get(key) for r in a["records"]],
+                         [r.get(key) for r in b["records"]],
+                         clusters=clusters_of(prefix, a))
 
 
 def main():
-    data = {ds: analyse(ds) for ds in ("", "f3_")}
-    n_ad = data[""][0]["std_lpips"]["n_clusters"]
-    n_f3 = data["f3_"][0]["std_lpips"]["n_clusters"]
-
+    decision = json.loads((RESULTS / "decision.json").read_text())
     lines = [
-        # Full width: each cell carries an estimate and its interval, so five
-        # columns of them overrun a single IEEEtran column by about 93 pt and
-        # print over the neighbouring text.
-        r"\begin{table*}[t]", r"\centering",
-        # One or two lines: what the cells are and over which units. Reading
-        # the differences is the text's job, not the caption's.
-        r"\caption{ESRGAN minus the RRDB it was fine-tuned from: paired "
-        r"difference, 95\% bootstrap interval and sign consistency $c$, over "
-        f"videos on ADAS (${n_ad}$) and frames on FLAME~3 (${n_f3}$).}}",
+        r"\begin{table}[t]", r"\centering",
+        r"\caption{\rev{Factorial ablation from one RRDB checkpoint at matched "
+        r"budget and selection: median paired difference against $L_1$-continued "
+        r"training ($\dagger$: interval includes zero; ESRGAN: $+$VGG$+$GAN) and C6 against bicubic.}}",
         r"\label{tab:effects}",
-        r"\setlength{\tabcolsep}{4pt}",
-        r"\begin{tabular}{lcccc}",
+        r"\setlength{\tabcolsep}{3pt}",
+        r"\footnotesize",
+        r"\begin{tabular}{lccccc}",
         r"\toprule",
-        r"& \multicolumn{2}{c}{\textbf{FLIR ADAS v2}} "
-        r"& \multicolumn{2}{c}{\textbf{FLAME 3}} \\",
-        r"\cmidrule(lr){2-3} \cmidrule(lr){4-5}",
-        r"Metric & difference $[95\%]$ & $c$ & difference $[95\%]$ & $c$ \\",
-        r"\midrule",
+        "Arm & " + " & ".join(c[1] for c in COLS) + r" & C6 (mK) \\",
     ]
-    for key, label, fmt in ROWS:
-        cells = []
-        for ds in ("", "f3_"):
-            e = data[ds][0][key]
-            cells.append("$" + fmt.format(e["median_diff"]) + "$ $["
-                         + fmt.format(e["lo"]) + ", " + fmt.format(e["hi"]) + "]$")
-            cells.append(f"${e['sign_consistency']:.2f}$")
-        lines.append(f"{label} & " + " & ".join(cells) + r" \\")
-    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table*}"]
-    # paper/ is not part of the repository, so a fresh clone has to create it.
-    OUT.parent.mkdir(exist_ok=True)
+    prose = {}
+    for prefix, track, title in TRACKS:
+        lines += [r"\midrule", r"\multicolumn{6}{l}{\textit{" + title + r"}} \\"]
+        for label, arm, ref in ROWS:
+            cells, minc = [], 1.0
+            for key, _, fmt in COLS:
+                e = effect(prefix, arm, ref, key)
+                if e is None:
+                    cells.append("--")
+                    continue
+                dag = r"$^\dagger$" if e["lo"] <= 0 <= e["hi"] else ""
+                s = fmt.format(e["median_diff"])
+                if s.lstrip("+-").strip("0.") == "":   # "-0.000" prints as 0.000
+                    s = s.lstrip("+-")
+                cells.append("$" + s + "$" + dag)
+                minc = min(minc, e["sign_consistency"])
+                prose[(track, arm, key)] = e
+            d = decision.get(track, {}).get(arm)
+            cells.append(f"${1000 * d['C6']['mean']:+.0f}$" if d else "--")
+            lines.append(f"{label} & " + " & ".join(cells) + r" \\")
+            if (track, arm, "std_lpips") in prose:
+                print(f"{track:7s} {arm:12s} vs {ref:12s} lowest c = {minc:.2f}")
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {OUT}")
-
-    for ds, name in (("", "ADAS"), ("f3_", "FLAME 3")):
-        effects, adj, tests = data[ds]
-        print(f"\n--- {name}: ESRGAN vs RRDB, for the prose ---")
-        print(f"  units: {effects['std_lpips']['n_clusters']}, "
-              f"largest p_adj {max(adj.values()):.3g}, "
-              f"approximation used: {tests['std_lpips']['approximate']}")
-        for key, label, fmt in ROWS:
-            e = effects[key]
-            print(f"  {label:<26} {fmt.format(e['median_diff'])} "
-                  f"[{fmt.format(e['lo'])}, {fmt.format(e['hi'])}]  "
-                  f"c={e['sign_consistency']:.3f}  p_adj={adj[key]:.2g}")
+    for (track, arm, key), e in sorted(prose.items()):
+        print(f"  {track:7s} {arm:12s} {key:22s} {e['median_diff']:+.4f} "
+              f"[{e['lo']:+.4f}, {e['hi']:+.4f}] c={e['sign_consistency']:.2f}")
 
 
 if __name__ == "__main__":

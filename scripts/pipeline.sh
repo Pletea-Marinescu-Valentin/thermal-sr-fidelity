@@ -17,7 +17,7 @@
 # L1-trained RRDB, so RRDB precedes it.
 
 set -u
-PY=".venv/Scripts/python.exe"
+PY="${PY:-.venv/Scripts/python.exe}"   # Linux/macOS: PY=.venv/bin/python bash scripts/...
 LOG_DIR="runs/logs"
 mkdir -p "$LOG_DIR"
 PIPELINE_LOG="$LOG_DIR/pipeline.log"

@@ -1,0 +1,6 @@
+{
+ "rule": "A frame is excluded when its median apparent temperature lies outside the -40 to +80 C operating range of the Tau 2 camera, i.e. when it cannot be a T-linear measurement of an outdoor scene. Applied to every split; it removes one frame.",
+ "frames": {
+  "video-k5bTJAiyEgHismN7Y-frame-000000-PB8xEDMqJQ6Xe5eM8.tiff": "test split; median 3622 counts = -128.4 C (first frame of its sequence); 99.99 % of pixels below the normalization range"
+ }
+}

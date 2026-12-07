@@ -67,6 +67,7 @@ class GANTrainer:
         self.percep = VGGPerceptualLoss(device=device) if use_perceptual else None
 
         self.w_pixel, self.w_percep, self.w_gan = w_pixel, w_percep, w_gan
+        self.adversarial = w_gan > 0
         self.total_steps, self.val_every = total_steps, val_every
         self.amp_dtype = amp_dtype
         self.step = 0
@@ -150,25 +151,30 @@ class GANTrainer:
                 loss_g = self.w_pixel * self.l1(sr, hr_b)
                 if self.percep is not None:
                     loss_g = loss_g + self.w_percep * self.percep(sr.float(), hr_b.float())
-                fake_logit = self.disc(sr)
-                loss_g = loss_g + self.w_gan * self.bce(
-                    fake_logit, torch.ones_like(fake_logit))
+                if self.adversarial:
+                    fake_logit = self.disc(sr)
+                    loss_g = loss_g + self.w_gan * self.bce(
+                        fake_logit, torch.ones_like(fake_logit))
             self.opt_g.zero_grad(set_to_none=True)
             loss_g.backward()
             self.opt_g.step()
 
-            # ---- discriminator
-            for p in self.disc.parameters():
-                p.requires_grad_(True)
-            with torch.autocast("cuda", dtype=self.amp_dtype):
-                real_logit = self.disc(hr_b)
-                loss_real = self.bce(real_logit, torch.ones_like(real_logit))
-                fake_logit = self.disc(sr.detach())
-                loss_fake = self.bce(fake_logit, torch.zeros_like(fake_logit))
-                loss_d = 0.5 * (loss_real + loss_fake)
-            self.opt_d.zero_grad(set_to_none=True)
-            loss_d.backward()
-            self.opt_d.step()
+            # ---- discriminator (skipped in the non-adversarial arms of the
+            # factorial ablation, which otherwise share every setting)
+            if self.adversarial:
+                for p in self.disc.parameters():
+                    p.requires_grad_(True)
+                with torch.autocast("cuda", dtype=self.amp_dtype):
+                    real_logit = self.disc(hr_b)
+                    loss_real = self.bce(real_logit, torch.ones_like(real_logit))
+                    fake_logit = self.disc(sr.detach())
+                    loss_fake = self.bce(fake_logit, torch.zeros_like(fake_logit))
+                    loss_d = 0.5 * (loss_real + loss_fake)
+                self.opt_d.zero_grad(set_to_none=True)
+                loss_d.backward()
+                self.opt_d.step()
+            else:
+                loss_d = torch.zeros(())
 
             self.sched_g.step()
             self.sched_d.step()

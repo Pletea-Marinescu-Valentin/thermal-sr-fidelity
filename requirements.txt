@@ -17,6 +17,7 @@ pillow==12.3.0
 # PSNR, SSIM and LPIPS
 scikit-image==0.26.0
 lpips==0.1.4
+piq==0.8.0          # DISTS, a perceptual check (scripts/eval_run.py --extra)
 
 # training and evaluation (see the PyTorch note above)
 torch==2.11.0

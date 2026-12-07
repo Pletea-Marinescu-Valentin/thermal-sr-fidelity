@@ -39,7 +39,8 @@ def write_table(path, lines):
 
 
 SHORT = {"bicubic": "Bicubic", "edsr_lite": "EDSR", "rrdb": "RRDB",
-         "swinir_lite": "SwinIR", "esrgan": "ESRGAN"}
+         "swinir_lite": "SwinIR", "esrgan": "ESRGAN",
+         "diffusion": "Diff."}
 
 UP, DOWN, TO1 = r"$\uparrow$", r"$\downarrow$", r"$\rightarrow 1$"
 
@@ -520,7 +521,6 @@ OUT_COMBINED = Path("paper/table_results.tex")
 #: degradation only; the realistic one is summarised in the text.
 COMBINED_ROWS = [
     ("std_psnr_db",        "PSNR (dB) " + UP,                 "{:.2f}", "high"),
-    ("std_ssim",           "SSIM " + UP,                      "{:.4f}", "high"),
     ("std_lpips",          "LPIPS " + DOWN,                   "{:.4f}", "low"),
     (None, None, None, None),
     ("m0_rmse_k",          "M0 RMSE (K) " + DOWN,             "{:.3f}", "low"),
@@ -582,6 +582,34 @@ def write_combined_table(models):
                            for i, s in enumerate(shown)])
         lines.append(f"{label} & " + " & ".join(blocks[0]) + " & & "
                      + " & ".join(blocks[1]) + r" \\")
+    # Acceptance decision (R1.1): the added uncorrelated texture of C6 and the
+    # verdict, from results/decision.json written by scripts/decision_rule.py.
+    dec_path = RESULTS / "decision.json"
+    if dec_path.exists():
+        dec = json.loads(dec_path.read_text())
+        rows_c6, rows_v = [], []
+        for track in ("adas", "flame3"):
+            c6, verdict = [], []
+            for m in models:
+                d = dec.get(track, {}).get(m)
+                if m == "bicubic":
+                    c6.append("ref.")
+                    verdict.append("ref.")
+                elif d is None:
+                    c6.append("--")
+                    verdict.append("--")
+                else:
+                    c6.append(f"{1000 * d['C6']['mean']:.0f}")
+                    fails = [k for k in ("C1", "C2", "C3", "C4", "C5", "C6")
+                             if not d[k]["pass"]]
+                    verdict.append(r"\checkmark" if not fails else ",".join(fails))
+            rows_c6.append(c6)
+            rows_v.append(verdict)
+        lines.append(r"\midrule")
+        lines.append(r"C6 added texture (mK) & " + " & ".join(rows_c6[0]) + " & & "
+                     + " & ".join(rows_c6[1]) + r" \\")
+        lines.append(r"Failed criteria & " + " & ".join(rows_v[0]) + " & & "
+                     + " & ".join(rows_v[1]) + r" \\")
     lines += [r"\bottomrule", r"\end{tabular}", r"\end{table*}"]
     write_table(OUT_COMBINED, lines)
 
@@ -610,7 +638,10 @@ def main():
         if len(f3) > 1:
             write_flame3_table(f3)
             if f3 == models:
-                write_combined_table(models)
+                extra = [m for m in ("diffusion",)
+                         if (RESULTS / f"{m}_classic.json").exists()
+                         and (RESULTS / f"f3_{m}_classic.json").exists()]
+                write_combined_table(models + extra)
         else:
             print("skipping FLAME 3 table: need both presets for >1 model")
 

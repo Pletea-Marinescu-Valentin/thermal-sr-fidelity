@@ -54,8 +54,12 @@ class RRDBNet(nn.Module):
         self.body = nn.Sequential(*[RRDB(n_feats, growth) for _ in range(n_blocks)])
         self.conv_body = nn.Conv2d(n_feats, n_feats, 3, padding=1)
 
+        # one nearest-neighbour x2 stage per factor of two: x4 keeps the original
+        # up1/up2 pair (so x4 checkpoints load unchanged), x2 uses up1 alone
+        if scale not in (2, 4):
+            raise ValueError(f"RRDBNet supports scale 2 or 4, got {scale}")
         self.up1 = nn.Conv2d(n_feats, n_feats, 3, padding=1)
-        self.up2 = nn.Conv2d(n_feats, n_feats, 3, padding=1)
+        self.up2 = nn.Conv2d(n_feats, n_feats, 3, padding=1) if scale == 4 else None
         self.conv_hr = nn.Conv2d(n_feats, n_feats, 3, padding=1)
         self.conv_last = nn.Conv2d(n_feats, in_channels, 3, padding=1)
         self.act = nn.LeakyReLU(0.2, inplace=True)
@@ -66,7 +70,7 @@ class RRDBNet(nn.Module):
         base = interpolated_base(x, self.scale) if self.global_residual else 0.0
         feat = self.conv_first(x)
         feat = feat + self.conv_body(self.body(feat))
-        for up in (self.up1, self.up2):
+        for up in (u for u in (self.up1, self.up2) if u is not None):
             feat = self.act(up(F.interpolate(feat, scale_factor=2, mode="nearest")))
         return base + self.conv_last(self.act(self.conv_hr(feat)))
 

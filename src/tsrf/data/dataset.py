@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -7,7 +8,8 @@ from torch.utils.data import Dataset
 
 from .radiometry import RadiometricScaler
 
-CACHE = Path("data/cache")
+#: Packed arrays; TSRF_CACHE points at a second cache (e.g. the x2 one).
+CACHE = Path(os.environ.get("TSRF_CACHE", "data/cache"))
 
 
 def load_scaler(path="configs/scaler.json"):

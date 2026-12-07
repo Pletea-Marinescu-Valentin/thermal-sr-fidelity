@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "tsrf"
 version = "0.1.0"
 description = "Thermal fidelity evaluation for thermal image super-resolution"
+license = { text = "MIT" }
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=2.5",
@@ -21,6 +22,7 @@ full = [
     "torch>=2.11",
     "torchvision>=0.26",
     "lpips>=0.1.4",
+    "piq>=0.8",
     "scikit-image>=0.26",
     "matplotlib>=3.11",
 ]

@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -9,7 +10,9 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from tsrf.data.degradation import degrade  # noqa: E402
 
-CACHE = Path("data/cache")
+# TSRF_CACHE and TSRF_SCALE select a second cache, e.g. data/cache_x2 at scale 2.
+CACHE = Path(os.environ.get("TSRF_CACHE", "data/cache"))
+SCALE = int(os.environ.get("TSRF_SCALE", "4"))
 SPLIT_DIRS = {
     "train": "data/adas/images_thermal_train",
     "val": "data/adas/images_thermal_train",
@@ -55,4 +58,4 @@ def pack(split, scale=4, preset="classic"):
 
 if __name__ == "__main__":
     for s in (sys.argv[1:] or ["train", "val", "test"]):
-        pack(s)
+        pack(s, scale=SCALE)

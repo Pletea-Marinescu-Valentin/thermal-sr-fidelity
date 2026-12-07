@@ -2,6 +2,7 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "Thermal fidelity evaluation for thermal image super-resolution"
 type: software
+license: MIT
 authors:
   - family-names: Pletea-Marinescu
     given-names: Valentin

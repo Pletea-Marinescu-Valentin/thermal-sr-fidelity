@@ -1,0 +1,138 @@
+{
+ "adas": {
+  "bicubic": {
+   "share_above": 0.17497812773403323,
+   "n": 1143,
+   "undefined": 0
+  },
+  "edsr_lite": {
+   "share_above": 0.8556430446194225,
+   "n": 1143,
+   "undefined": 0
+  },
+  "rrdb": {
+   "share_above": 0.868766404199475,
+   "n": 1143,
+   "undefined": 0
+  },
+  "swinir_lite": {
+   "share_above": 0.8486439195100612,
+   "n": 1143,
+   "undefined": 0
+  },
+  "esrgan": {
+   "share_above": 0.015748031496062992,
+   "n": 1143,
+   "undefined": 0
+  },
+  "diffusion": {
+   "share_above": 0.014873140857392825,
+   "n": 1143,
+   "undefined": 0
+  },
+  "rrdb_l1cont": {
+   "share_above": 0.8538932633420823,
+   "n": 1143,
+   "undefined": 0
+  },
+  "rrdb_l1perc": {
+   "share_above": 0.012248468941382326,
+   "n": 1143,
+   "undefined": 0
+  },
+  "rrdb_l1gan": {
+   "share_above": 0.017497812773403325,
+   "n": 1143,
+   "undefined": 0
+  }
+ },
+ "flame3": {
+  "bicubic": {
+   "share_above": 0.10195530726256984,
+   "n": 716,
+   "undefined": 22
+  },
+  "edsr_lite": {
+   "share_above": 0.0335195530726257,
+   "n": 716,
+   "undefined": 22
+  },
+  "rrdb": {
+   "share_above": 0.1857541899441341,
+   "n": 716,
+   "undefined": 22
+  },
+  "swinir_lite": {
+   "share_above": 0.061452513966480445,
+   "n": 716,
+   "undefined": 22
+  },
+  "esrgan": {
+   "share_above": 0.009776536312849162,
+   "n": 716,
+   "undefined": 22
+  },
+  "diffusion": {
+   "share_above": 0.004189944134078212,
+   "n": 716,
+   "undefined": 22
+  },
+  "rrdb_l1cont": {
+   "share_above": 0.06564245810055866,
+   "n": 716,
+   "undefined": 22
+  },
+  "rrdb_l1perc": {
+   "share_above": 0.008379888268156424,
+   "n": 716,
+   "undefined": 22
+  },
+  "rrdb_l1gan": {
+   "share_above": 0.0111731843575419,
+   "n": 716,
+   "undefined": 22
+  }
+ },
+ "f3wc": {
+  "bicubic": {
+   "share_above": 0.15488215488215487,
+   "n": 297,
+   "undefined": 0
+  },
+  "edsr_lite": {
+   "share_above": 0.6060606060606061,
+   "n": 297,
+   "undefined": 0
+  },
+  "rrdb": {
+   "share_above": 0.9191919191919192,
+   "n": 297,
+   "undefined": 0
+  },
+  "swinir_lite": {
+   "share_above": 0.835016835016835,
+   "n": 297,
+   "undefined": 0
+  },
+  "esrgan": {
+   "share_above": 0.0,
+   "n": 297,
+   "undefined": 0
+  },
+  "rrdb_l1cont": {
+   "share_above": 1.0,
+   "n": 297,
+   "undefined": 0
+  },
+  "rrdb_l1perc": {
+   "share_above": 0.0,
+   "n": 297,
+   "undefined": 0
+  },
+  "rrdb_l1gan": {
+   "share_above": 0.0,
+   "n": 297,
+   "undefined": 0
+  }
+ }
+}

@@ -63,7 +63,7 @@ def high_pass(x, window=FLAT_WINDOW):
 
 
 def frame_source(dataset, n):
-    if dataset == "flame3":
+    if dataset in ("flame3", "f3val"):
         from tsrf.data.flame3 import ZERO_CELSIUS_K, frames as f3_frames
         from tsrf.data.flame3 import load_celsius
 
@@ -72,7 +72,9 @@ def frame_source(dataset, n):
             lr = degrade(celsius, scale=4, preset="classic", k_per_count=1.0)
             return celsius + ZERO_CELSIUS_K, lr + ZERO_CELSIUS_K
 
-        return [(p.name, (lambda p=p: load(p))) for p in f3_frames("cv")[:n]]
+        # f3val: the XT709 validation plot, the within-camera control
+        paths = f3_frames("cv") if dataset == "flame3" else f3_frames("nadir", "plot1")
+        return [(p.name, (lambda p=p: load(p))) for p in paths[:n]]
 
     def load(name):
         hr = np.array(Image.open(SPLIT_DIR / name), dtype=np.float64)
